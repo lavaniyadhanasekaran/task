@@ -1,62 +1,110 @@
 from flask import Flask, jsonify, request
 import psycopg2
 
+import os
+
+from dotenv import load_dotenv
+
+
+
+load_dotenv()
+
+
+
 app = Flask(__name__)
 
-# 🔑 Supabase Postgres connection string
-DATABASE_URL = "postgresql://postgres.qahiqascgewwpychgzxv:kalarani1802@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres"
 
-# Global connection
-conn = None
 
-def get_connection():
-    global conn
-    if conn is None or conn.closed != 0:
-        conn = psycopg2.connect(DATABASE_URL)
-        conn.autocommit = True
+# Database connection
+
+def get_db_connection():
+
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+
     return conn
 
 
-@app.route('/')
+
+
+
+@app.route("/")
+
 def home():
-    return jsonify({"message": "Flask API with Supabase is running!"})
+
+    return {"message": "Flask API with Supabase is running!"}
 
 
-# 📌 Fetch all details
-@app.route('/details', methods=['GET'])
+
+
+
+# ✅ GET all users
+
+@app.route("/details", methods=["GET","POST"])
+
 def get_details():
-    try:
-        conn = get_connection()
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM details;")
-        rows = cur.fetchall()
-        cur.close()
-        return jsonify(rows)
-    except Exception as e:
-        return jsonify({"error": str(e)})
 
-
-# 📌 Insert new record
-@app.route('/add', methods=['POST'])
-def add_detail():
-    try:
-        conn = get_connection()
+    if request.method == "POST":
+        # --- This is new: handle POST and add entry to DB ---
         data = request.get_json()
-        name = data.get("name")
-        email = data.get("email")
-
-        if not name or not email:
-            return jsonify({"error": "Name and Email are required"}), 400
-
+        conn = get_db_connection()
         cur = conn.cursor()
-        cur.execute("INSERT INTO details (name, email) VALUES (%s, %s) RETURNING id;", (name, email))
-        new_id = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO details (first_name, last_name, email, phone_number, about_us) VALUES (%s, %s, %s, %s, %s)",
+            (
+                data.get("first_name"),
+                data.get("last_name"),
+                data.get("email"),
+                data.get("phone_number"),
+                data.get("about_us")
+            )
+        )
+        conn.commit()
         cur.close()
+        conn.close()
+        return jsonify({"status": "success"}), 201
 
-        return jsonify({"message": "Record added successfully", "id": new_id}), 201
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    print("✅ /details route hit")
+
+    conn = get_db_connection()
+
+    cur = conn.cursor()
+
+    cur.execute("SELECT id, first_name, last_name, email, phone_number, about_us FROM details;")
+
+    rows = cur.fetchall()
+
+    cur.close()
+
+    conn.close()
 
 
-if __name__ == '__main__':
-    app.run(debug=True)
+
+    details= []
+
+    for row in rows:
+
+        details.append({
+
+            "first_name": row[1],       
+
+            "last_name": row[2],
+
+            "email": row[3],
+
+            "phone_number": row[4],
+
+            "about_us": row[5]
+
+        })
+
+
+
+    return jsonify(details)
+
+
+
+
+
+if __name__ == "__main__":
+
+    app.run(debug=True,port=5000)
